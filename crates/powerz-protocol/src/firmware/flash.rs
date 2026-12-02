@@ -21,13 +21,14 @@
 //! there by JUMP_DFU, is refused before any frame to it
 //! ([`FlashError::LegacyBootloader`] /
 //! [`FlashError::SwitchedToLegacyBootloader`]), unless the [`FlashAck`]
-//! opts in with [`FlashAck::with_experimental_old_bootloader`] (tested only
-//! in simulation); with the opt-in, the flash continues on the old
-//! bootloader either way. That path runs the same sequence, adjusted for
-//! a bootloader that numbers its replies itself `[device]`: replies are
-//! matched by type, not id; the first CONNECT waits longer and is retried
-//! without a recover; stray late ACCEPTs are read past at HEAD and drained
-//! before the descriptor `[inferred]`.
+//! opts in with [`FlashAck::with_experimental_old_bootloader`] (tested on
+//! one real meter with bootloader 2.1, started from the bootloader); with
+//! the opt-in, the flash continues on the old bootloader either way. That
+//! path runs the same sequence, adjusted for a bootloader that numbers its
+//! replies itself `[device]`: replies are matched by type, not id; the
+//! first CONNECT waits longer and is retried without a recover; stray late
+//! ACCEPTs are read past at HEAD and drained before the descriptor
+//! `[inferred]`.
 //!
 //! JUMP_DFU follows a level-1 authentication: without it the application
 //! answers REJECT `[device]`. After each jump the engine reports the
@@ -144,7 +145,8 @@ impl FlashAck {
     }
 
     /// Also allow flashing a meter already in the old bootloader (2.1).
-    /// Experimental: tested only in simulation.
+    /// Experimental: tested on one real meter with bootloader 2.1, started
+    /// from the bootloader.
     pub fn with_experimental_old_bootloader(mut self) -> FlashAck {
         self.experimental_old_bootloader = true;
         self
@@ -480,7 +482,9 @@ pub enum FlashError {
 /// user.
 pub const SWITCHED_TO_LEGACY_BOOTLOADER_HELP: &str = "the meter is now in its old (2.1-style) \
      bootloader, supported only experimentally, from the CLI; nothing was sent to it. While it \
-     stays there, the update can be retried with the experimental path, tested only in simulation: \
+     stays there, the update can be retried with the experimental path, tested on one real meter \
+     with bootloader 2.1 (a retry after a failed run and a start from the application are not \
+     yet verified): \
      `powerz firmware flash FILE --i-understand --experimental-old-bootloader`. Unplug the meter \
      and plug it back in (no buttons) to return to the application firmware. See \
      https://github.com/nesquikm/open-powerz/blob/main/docs/how-to/update-firmware.md#old-bootloader";
@@ -490,8 +494,9 @@ pub const SWITCHED_TO_LEGACY_BOOTLOADER_HELP: &str = "the meter is now in its ol
 pub const LEGACY_BOOTLOADER_HELP: &str = "this meter's bootloader is an old generation \
      (2.1-style), supported only experimentally, from the CLI; nothing was sent to it. Unplug the \
      meter and plug it back in (no buttons) to return to the application firmware. An \
-     experimental path, tested only in simulation, is opt-in with `powerz firmware flash FILE \
-     --i-understand --experimental-old-bootloader`. See \
+     experimental path, tested on one real meter with bootloader 2.1 (a retry after a failed run \
+     and a start from the application are not yet verified), is opt-in with `powerz firmware \
+     flash FILE --i-understand --experimental-old-bootloader`. See \
      https://github.com/nesquikm/open-powerz/blob/main/docs/how-to/update-firmware.md#old-bootloader";
 
 impl FlashError {

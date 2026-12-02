@@ -331,7 +331,9 @@ pub enum FirmwareAction {
         #[arg(long)]
         i_understand: bool,
         /// Experimental: also flash a meter already in the old bootloader
-        /// (2.1). Tested only in simulation.
+        /// (2.1). Tested on one real meter with bootloader 2.1, started from
+        /// the bootloader; a retry after a failed run and a start from the
+        /// application are not yet verified.
         #[arg(long)]
         experimental_old_bootloader: bool,
     },

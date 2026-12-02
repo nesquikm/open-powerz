@@ -1,5 +1,6 @@
-//! `--trace`: a transport wrapper that logs every frame as hex, and a port
-//! wrapper that logs every PDM command written.
+//! `--trace`: a transport wrapper that logs every frame as hex (frames over
+//! 512 bytes are shortened to their first bytes), and a port wrapper that
+//! logs every PDM command written.
 
 use std::io::{Read, Write};
 use std::time::Duration;
@@ -8,11 +9,18 @@ use powerz_protocol::firmware::flash::{FlashTransport, Meter, MeterOpener};
 use powerz_protocol::session::{ProbeFrame, ProbePipe, ProbeVariant};
 use powerz_protocol::transport::{Error, TimeoutDirection, Transport};
 
+/// The longest frame traced whole; longer ones are cut to [`TRACE_HEAD`] bytes.
+const TRACE_WHOLE_MAX: usize = 512;
+
+/// How many leading bytes of a cut frame are traced.
+const TRACE_HEAD: usize = 64;
+
 /// Wraps a transport and writes each frame sent as `> [<len>] <hex>`, each
 /// frame received as `< [<len>] <hex>` and each frame the guard refused
 /// before sending as `x [<len>] <hex>` (one line per frame) to `sink`. The
 /// byte length comes right after the marker, so it survives cutting a line
-/// after its first bytes.
+/// after its first bytes. A frame over 512 bytes (`TRACE_WHOLE_MAX`) is
+/// shortened to its first 64 bytes (`TRACE_HEAD`) plus ` … (+M bytes)`.
 #[derive(Debug)]
 pub struct TraceTransport<T, W> {
     inner: T,
@@ -33,13 +41,22 @@ impl<T: Transport, W: Write> TraceTransport<T, W> {
 
 impl<T: Transport, W: Write> TraceTransport<T, W> {
     /// Write one `marker [len] hex` line; trace I/O errors never fail the
-    /// transport.
+    /// transport. A frame over [`TRACE_WHOLE_MAX`] bytes is cut to its first
+    /// [`TRACE_HEAD`] bytes plus ` … (+M bytes)` naming what was left out.
     fn log(&mut self, marker: char, frame: &[u8]) {
-        let mut line = String::with_capacity(10 + frame.len() * 3);
+        let shown = if frame.len() > TRACE_WHOLE_MAX {
+            &frame[..TRACE_HEAD]
+        } else {
+            frame
+        };
+        let mut line = String::with_capacity(32 + shown.len() * 3);
         line.push(marker);
         line.push_str(&format!(" [{}]", frame.len()));
-        for b in frame {
+        for b in shown {
             line.push_str(&format!(" {b:02x}"));
+        }
+        if shown.len() < frame.len() {
+            line.push_str(&format!(" … (+{} bytes)", frame.len() - shown.len()));
         }
         line.push('\n');
         let _ = self.sink.write_all(line.as_bytes());
@@ -417,5 +434,254 @@ mod tests {
             2,
             "{text}"
         );
+    }
+}
+
+#[cfg(test)]
+mod shortening_tests {
+    //! FR 0F94CE: frames over 512 bytes are traced as their first 64 bytes
+    //! and a note of how many were left out; shorter ones stay whole.
+
+    use super::*;
+    use powerz_protocol::session::{ProbeFrame, ProbeVariant};
+
+    const T: Duration = Duration::from_millis(10);
+
+    /// `n` bytes of a pattern that is not constant, so the head is checked.
+    fn frame(n: usize, seed: u8) -> Vec<u8> {
+        (0..n)
+            .map(|i| (i as u8).wrapping_mul(7).wrapping_add(seed))
+            .collect()
+    }
+
+    /// Space-separated lowercase hex, written by hand here.
+    fn hex(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The expected whole line.
+    fn whole(marker: char, bytes: &[u8]) -> String {
+        format!("{marker} [{}] {}\n", bytes.len(), hex(bytes))
+    }
+
+    /// The expected shortened line.
+    fn cut(marker: char, bytes: &[u8]) -> String {
+        format!(
+            "{marker} [{}] {} … (+{} bytes)\n",
+            bytes.len(),
+            hex(&bytes[..64]),
+            bytes.len() - 64
+        )
+    }
+
+    /// A pipe whose replies and refusals the test sets.
+    #[derive(Default)]
+    struct Long {
+        reply: Vec<u8>,
+        read: Vec<u8>,
+        refuse: bool,
+    }
+
+    impl Long {
+        fn answer(&self) -> Result<Vec<u8>, Error> {
+            if self.refuse {
+                Err(Error::Forbidden { ty: 0x7E })
+            } else {
+                Ok(self.reply.clone())
+            }
+        }
+    }
+
+    impl Transport for Long {
+        fn transact(&mut self, _r: &[u8], _t: Duration) -> Result<Vec<u8>, Error> {
+            self.answer()
+        }
+        fn read(&mut self, _t: Duration) -> Result<Vec<u8>, Error> {
+            Ok(self.read.clone())
+        }
+        fn transact_record_table(&mut self, _r: &[u8], _t: Duration) -> Result<Vec<u8>, Error> {
+            self.answer()
+        }
+        fn transact_settings(&mut self, _r: &[u8], _t: Duration) -> Result<Vec<u8>, Error> {
+            self.answer()
+        }
+        fn transact_logo_chunk(&mut self, _p: &[u8], _t: Duration) -> Result<Vec<u8>, Error> {
+            self.answer()
+        }
+        fn transact_logo_flag(&mut self, _f: &[u8], _t: Duration) -> Result<Vec<u8>, Error> {
+            self.answer()
+        }
+    }
+
+    impl FlashTransport for Long {
+        fn write_raw(&mut self, data: &[u8], _t: Duration) -> Result<(), Error> {
+            if self.refuse {
+                Err(Error::Forbidden {
+                    ty: data.first().copied().unwrap_or(0),
+                })
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    impl ProbePipe for Long {
+        fn probe_variant(
+            &mut self,
+            _v: ProbeVariant,
+            _f: &ProbeFrame,
+            _t: Duration,
+        ) -> Result<Vec<u8>, Error> {
+            self.answer()
+        }
+    }
+
+    /// Run `f` on a traced `pipe` and return what was traced.
+    fn traced(pipe: Long, f: impl FnOnce(&mut TraceTransport<Long, &mut Vec<u8>>)) -> String {
+        let mut sink = Vec::new();
+        {
+            let mut t = TraceTransport::new(pipe, &mut sink);
+            f(&mut t);
+        }
+        String::from_utf8(sink).unwrap()
+    }
+
+    // ---- AC-0F94CE.1: at most 512 bytes stays whole ----
+
+    #[test]
+    fn f94ce_a_sent_frame_of_512_bytes_is_printed_whole() {
+        let data = frame(512, 1);
+        let text = traced(Long::default(), |t| t.write_raw(&data, T).unwrap());
+        assert_eq!(text, whole('>', &data));
+    }
+
+    #[test]
+    fn f94ce_a_received_frame_of_512_bytes_is_printed_whole() {
+        let data = frame(512, 2);
+        let pipe = Long {
+            read: data.clone(),
+            ..Long::default()
+        };
+        let text = traced(pipe, |t| {
+            t.read(T).unwrap();
+        });
+        assert_eq!(text, whole('<', &data));
+    }
+
+    #[test]
+    fn f94ce_a_short_frame_is_printed_whole() {
+        let data = frame(68, 3);
+        let text = traced(Long::default(), |t| t.write_raw(&data, T).unwrap());
+        assert_eq!(text, whole('>', &data));
+    }
+
+    // ---- AC-0F94CE.2: over 512 bytes is cut to 64 plus the note ----
+
+    #[test]
+    fn f94ce_a_frame_of_513_bytes_is_cut_to_64_and_the_count_left_out() {
+        let data = frame(513, 4);
+        let text = traced(Long::default(), |t| t.write_raw(&data, T).unwrap());
+        assert_eq!(text, cut('>', &data));
+        assert!(text.ends_with(" … (+449 bytes)\n"), "{text}");
+    }
+
+    #[test]
+    fn f94ce_a_4080_byte_payload_block_keeps_its_length_and_names_4016_left_out() {
+        let data = frame(4080, 5);
+        let text = traced(Long::default(), |t| t.write_raw(&data, T).unwrap());
+        assert!(text.starts_with("> [4080] "), "{text}");
+        assert!(text.ends_with(" … (+4016 bytes)\n"), "{text}");
+        assert_eq!(text, cut('>', &data));
+    }
+
+    // ---- AC-0F94CE.3: every marker, every path ----
+
+    #[test]
+    fn f94ce_transact_cuts_a_long_request_and_a_long_reply() {
+        let req = frame(600, 6);
+        let reply = frame(700, 7);
+        let pipe = Long {
+            reply: reply.clone(),
+            ..Long::default()
+        };
+        let text = traced(pipe, |t| {
+            t.transact(&req, T).unwrap();
+        });
+        assert_eq!(text, format!("{}{}", cut('>', &req), cut('<', &reply)));
+    }
+
+    #[test]
+    fn f94ce_a_long_read_is_cut() {
+        let data = frame(1000, 8);
+        let pipe = Long {
+            read: data.clone(),
+            ..Long::default()
+        };
+        let text = traced(pipe, |t| {
+            t.read(T).unwrap();
+        });
+        assert_eq!(text, cut('<', &data));
+    }
+
+    #[test]
+    fn f94ce_a_long_refused_request_is_cut() {
+        let req = frame(600, 9);
+        let pipe = Long {
+            refuse: true,
+            ..Long::default()
+        };
+        let text = traced(pipe, |t| assert!(t.transact(&req, T).is_err()));
+        assert_eq!(text, cut('x', &req));
+    }
+
+    #[test]
+    fn f94ce_a_long_refused_raw_write_is_cut() {
+        let data = frame(4080, 10);
+        let pipe = Long {
+            refuse: true,
+            ..Long::default()
+        };
+        let text = traced(pipe, |t| assert!(t.write_raw(&data, T).is_err()));
+        assert_eq!(text, cut('x', &data));
+    }
+
+    #[test]
+    fn f94ce_a_long_probe_variant_reply_is_cut() {
+        let reply = frame(600, 11);
+        let pipe = Long {
+            reply: reply.clone(),
+            ..Long::default()
+        };
+        let connect = ProbeFrame::connect(1);
+        let text = traced(pipe, |t| {
+            t.probe_variant(ProbeVariant::InBeforeOut, &connect, T)
+                .unwrap();
+        });
+        assert_eq!(
+            text,
+            format!("{}{}", whole('>', connect.bytes()), cut('<', &reply))
+        );
+    }
+
+    #[test]
+    fn f94ce_the_record_table_settings_and_logo_paths_cut_long_frames() {
+        let req = frame(800, 12);
+        let reply = frame(4, 13);
+        let pipe = Long {
+            reply: reply.clone(),
+            ..Long::default()
+        };
+        let text = traced(pipe, |t| {
+            t.transact_record_table(&req, T).unwrap();
+            t.transact_settings(&req, T).unwrap();
+            t.transact_logo_chunk(&req, T).unwrap();
+            t.transact_logo_flag(&req, T).unwrap();
+        });
+        let one = format!("{}{}", cut('>', &req), whole('<', &reply));
+        assert_eq!(text, one.repeat(4));
     }
 }

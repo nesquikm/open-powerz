@@ -85,8 +85,9 @@ interface from the OS device list and never opens the device: `APP` is the
 application; a string naming boot or dfu, in any case, is the bootloader
 (2.5); any other string on a device with no HID interface is the old
 bootloader, reported as `legacy_bootloader`; from v0.14.0 it can be flashed
-only behind `--experimental-old-bootloader` (tested against the simulator),
-and the jump still refuses it; no string at all is unknown. [inferred] (2.1 from one field
+only behind `--experimental-old-bootloader` (experimental; tested on one
+real meter with bootloader 2.1, started from the bootloader), and the jump
+still refuses it; no string at all is unknown. [inferred] (2.1 from one field
 report) [device] (2.5)
 
 Bootloader 2.1 numbers its replies with its own counter instead of echoing
@@ -95,15 +96,37 @@ ids 0, 0, 1, 2, 3, 4, 5, while each reply's type still fit its request. That
 it keeps a counter of its own, rather than lagging by a fixed amount, is
 [inferred] from that single trace; the ids themselves are [device].
 
-Bootloader 2.1 answers the first CONNECT late: its ACCEPT (id 0) was read
-only after HEAD was written, after the 500 ms wait had run out, where it was
-taken for the reply to HEAD. [inferred] from one field trace, which shows the
-order of the reads and writes but not when the reply was sent.
+Bootloader 2.1 accepted a whole image written from 0x4000 on one meter
+(KM003C, application 1.9.5 to 2.0.7, started from the bootloader). HEAD got
+field 0, the descriptor got an ACCEPT, the payload went out in 4080-byte
+blocks, and FINISHED came after the last one. JUMP_APROM got no reply: the
+meter dropped off the bus and came back in application mode by itself, and
+the info read gave 2.0.7. [device] (seen on one meter)
+
+The reply ids of that run fit a counter that steps on every message the
+bootloader receives: HEAD got id 0, the erase ACCEPT id 1, the SYNC after
+the last of the 112 payload blocks id 0x71, and FINISHED id 0x72. This
+reading is [inferred] from one trace, which does not show the payload
+blocks themselves. The first CONNECT of that run got id 1, before HEAD got
+id 0. That does not fit the counter; whether the id echoes something or
+comes from the counter is unknown. Whether the ACCEPT means the erase is done, or the meter
+buffers writes while it erases, is [inferred] as well.
+
+Bootloader 2.1 answered the first CONNECT late in one field trace: its
+ACCEPT (id 0) was read only after HEAD was written, after the 500 ms wait
+had run out, where it was taken for the reply to HEAD. [inferred] from that
+trace, which shows the order of the reads and writes but not when the reply
+was sent.
+
+In the flash run on one meter the first CONNECT was answered at once, so
+neither the longer first wait nor the retry was needed. [device] (one meter)
 
 On bootloader 2.1 the pipe recovery after a failed step (clear the halt,
 drain) failed, so no CONNECT retry was sent. [inferred] from one field trace:
 the trace does not log the recovery itself; what it shows is that no second
-CONNECT follows the timed-out first one.
+CONNECT follows the timed-out first one. The flash run did not need the
+recovery. Still not verified on 2.1: a retry after a failed run, the slow
+first CONNECT path, and a start from the application.
 
 The vendor app matches no reply id: its transact sends one request and takes
 the next IN buffer as the reply, with no retry and no check of the id.
@@ -1117,8 +1140,9 @@ on a KM003C running 2.0.6; the rest is not confirmed on our meter yet. [static]
 
 - The bootloader lives below 0x4000, and open-powerz never sends a write
   there: the descriptor's start is always 0x4000 and `FlashGuard` refuses
-  anything else [static]. That bootloader 2.1 uses the same layout is
-  expected but not verified [inferred].
+  anything else [static]. The field run on bootloader 2.1 fits that layout:
+  one meter took a whole image written from 0x4000 [device]. That bootloader
+  2.1 always keeps it is [inferred], expected but not verified.
 - There is no automatic retry. After a failure the meter stays in its boot
   loader; the update can be run again from there. [static]
 - Once the descriptor is ACKed the bootloader is in its download phase: it

@@ -1138,8 +1138,21 @@ fn trace_lines(s: &str) -> Vec<(char, String)> {
                 .next()
                 .and_then(|t| t.strip_prefix('[')?.strip_suffix(']')?.parse().ok())
                 .unwrap_or_else(|| panic!("no [len] after the marker: {l}"));
-            let bytes: Vec<&str> = tokens.collect();
-            assert_eq!(bytes.len(), len, "[len] counts the bytes: {l}");
+            let mut bytes: Vec<&str> = tokens.collect();
+            // A frame over 512 bytes is cut (FR 0F94CE): its first 64
+            // bytes, then `… (+M bytes)` with 64 + M == len.
+            if let [.., "…", more, "bytes)"] = bytes.as_slice() {
+                let left_out: usize = more
+                    .strip_prefix("(+")
+                    .and_then(|m| m.parse().ok())
+                    .unwrap_or_else(|| panic!("bad omission note: {l}"));
+                bytes.truncate(bytes.len() - 3);
+                assert!(len > 512, "only frames over 512 bytes are cut: {l}");
+                assert_eq!(bytes.len(), 64, "a cut line keeps 64 bytes: {l}");
+                assert_eq!(64 + left_out, len, "64 + M is the length: {l}");
+            } else {
+                assert_eq!(bytes.len(), len, "[len] counts the bytes: {l}");
+            }
             (marker, bytes.concat().to_lowercase())
         })
         .collect()
@@ -1159,6 +1172,23 @@ fn trace_lines_carry_the_byte_length_right_after_the_marker() {
         "{}",
         sink.text()
     );
+}
+
+// ---- AC-0F94CE.3: a long read is cut, and the parser checks the note ----
+
+#[test]
+fn f94ce_a_long_traced_read_is_cut_to_its_first_64_bytes() {
+    let frame: Vec<u8> = (0..1500u32).map(|i| (i * 13 + 5) as u8).collect();
+    let sink = SharedBuf::default();
+    let mut t = TraceTransport::new(
+        MockTransport::new(vec![Step::read(frame.clone())]),
+        sink.clone(),
+    );
+    t.read(Duration::from_millis(1000)).unwrap();
+    let text = sink.text();
+    assert!(text.starts_with("< [1500] "), "{text}");
+    assert!(text.trim_end().ends_with(" … (+1436 bytes)"), "{text}");
+    assert_eq!(trace_lines(&text), vec![('<', hex_of(&frame[..64]))]);
 }
 
 #[test]

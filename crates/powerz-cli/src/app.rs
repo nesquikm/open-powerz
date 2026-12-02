@@ -512,11 +512,13 @@ fn flash_file(
 }
 
 /// Printed before any frame when `--experimental-old-bootloader` is given.
-const OLD_BOOT_WARNING: &str = "Warning: the old-bootloader path is experimental and has been \
-     tested only in simulation. open-powerz never sends a write below 0x4000; bootloader 2.1 \
-     keeping that layout and taking a retry after a failed run is expected but not verified \
-     on a real meter. To retry, hold Back while plugging the meter in to restart the \
-     bootloader and run the command again.";
+const OLD_BOOT_WARNING: &str = "Warning: the old-bootloader path is experimental. It was \
+     tested on one real meter with bootloader 2.1, started from the bootloader (firmware \
+     2.0.7, 2026-12-02). A start from the application and a retry after a failed run are not \
+     yet verified on a real meter. open-powerz never sends a write below 0x4000; bootloader \
+     2.1 is expected to keep that layout on every meter, but that is not verified. To retry, \
+     hold Back while plugging the meter in to restart the bootloader and run the command \
+     again.";
 
 /// Run [`firmware_flash`] on `opener` (traced with `--trace`).
 fn flash_on<O: MeterOpener, C: Clock>(

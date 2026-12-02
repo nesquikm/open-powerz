@@ -2,6 +2,9 @@ name: Pages deploy
 
 # FR QFTCX1: builds the web edition and deploys it to GitHub Pages. Reusable only: the
 # release's `pages` job (a `v*` tag) and pages.yml (main, by hand) both call it.
+# FR 0F94CF: two jobs, `build` (build and upload) and `deploy` (needs build). deploy-pages
+# looks the artifact up once, and right after an upload in the same job it missed it; a
+# failed attempt's artifact also stays on the run, hence the attempt in its name.
 on:
   workflow_call:
     inputs:
@@ -18,21 +21,16 @@ defaults:
     shell: bash
 
 jobs:
-  deploy:
-    name: deploy
+  build:
+    name: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    # One Pages deploy at a time, release or manual; a running deploy is never cancelled.
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    # The artifact name carries the run attempt: rerunning only the deploy reads the
+    # earlier attempt's name from this output, rerunning everything uploads a new name.
+    outputs:
+      artifact: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -72,12 +70,32 @@ jobs:
           bun run build:wasm
           bun run build:pages
 
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
+      # The artifact is kept for 1 day (the action default): rerun only the deploy within that day.
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: apps/desktop/dist-pages
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    # One Pages deploy at a time, release or manual; a running deploy is never cancelled.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

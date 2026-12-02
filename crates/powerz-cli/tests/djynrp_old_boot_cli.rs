@@ -8,8 +8,8 @@
 //! - AC .2: without it the flash is refused with exit 5 before any frame,
 //!   naming the flag and calling the path experimental; `jump` still
 //!   refuses the old bootloader.
-//! - AC .3: with it a warning comes before any frame: tested only in
-//!   simulation, open-powerz never sends a write below 0x4000 (FR NCH7DW
+//! - AC .3: with it a warning comes before any frame: tested on one real
+//!   meter with bootloader 2.1 (FR 0F94CD wording), open-powerz never sends a write below 0x4000 (FR NCH7DW
 //!   wording), a failed run is retried by holding Back while plugging in.
 //! - AC .6: the risk acknowledgement, the file checks and the model check
 //!   still apply.
@@ -170,8 +170,13 @@ fn djynrp_cli_flash_with_the_flag_traces_the_whole_bootloader_sequence() {
         connect < head && head < desc && desc < aprom,
         "CONNECT, HEAD, descriptor, JUMP_APROM: {types:?}"
     );
-    let payload = r.sent().iter().filter(|l| l.len() > 3 * 4000).count();
-    // 3 full 4080-byte blocks; the 100-byte tail traces short.
+    let payload = r
+        .sent()
+        .iter()
+        .filter(|l| l.starts_with("> [4080] ") && l.ends_with(" … (+4016 bytes)"))
+        .count();
+    // 3 full 4080-byte blocks, shortened by the trace (FR 0F94CE); the
+    // 100-byte tail traces whole.
     assert!(payload >= 3, "every full payload write traced: {payload}");
     let after = &types[aprom + 1..];
     assert!(
@@ -229,11 +234,11 @@ fn djynrp_cli_jump_still_refuses_the_own_ids_old_bootloader() {
 // ---------------------------------------------------------------- AC-DJYNRP.3
 
 #[test]
-fn djynrp_cli_with_the_flag_warns_it_was_tested_only_in_simulation() {
+fn djynrp_cli_with_the_flag_warns_it_was_tested_on_one_real_meter_with_bootloader_2_1() {
     let r = flash_with_flag("warn-sim.mencrypt");
     assert!(
-        plain(&r.all()).contains("tested only in simulation"),
-        "no simulation-only warning:\n{}",
+        plain(&r.all()).contains("tested on one real meter with bootloader 2.1"),
+        "no tested-on-one-real-meter warning:\n{}",
         r.all()
     );
 }
@@ -276,7 +281,7 @@ fn djynrp_cli_the_warning_shows_even_when_no_frame_is_ever_sent() {
     );
     assert!(r.sent().is_empty(), "nothing sent: {:?}", r.sent());
     assert!(
-        plain(&r.all()).contains("tested only in simulation"),
+        plain(&r.all()).contains("tested on one real meter with bootloader 2.1"),
         "no warning:\n{}",
         r.all()
     );
@@ -305,7 +310,7 @@ fn djynrp_cli_the_warning_comes_before_the_first_frame() {
     let lines: Vec<String> = text.lines().map(plain).collect();
     let warning = lines
         .iter()
-        .position(|l| l.contains("tested only in simulation"))
+        .position(|l| l.contains("tested on one real meter with bootloader 2.1"))
         .unwrap_or_else(|| panic!("no warning in:\n{text}"));
     let first_frame = lines
         .iter()

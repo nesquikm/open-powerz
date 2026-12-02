@@ -8,7 +8,7 @@ import type { DeviceListing } from "./backend";
 import { MockBackend } from "./mockBackend";
 
 const REFUSAL =
-  "This meter is on an old (2.1-style) bootloader, which the desktop app cannot connect to or update. Unplug the meter and plug it back in (no buttons) to return to the application firmware. An experimental update, tested only in simulation, is available from the CLI: `powerz firmware flash FILE --i-understand --experimental-old-bootloader`.";
+  "This meter is on an old (2.1-style) bootloader, which the desktop app cannot connect to or update. Unplug the meter and plug it back in (no buttons) to return to the application firmware. An experimental update, tested on one real meter with bootloader 2.1 (a retry after a failed run and a start from the application are not yet verified), is available from the CLI: `powerz firmware flash FILE --i-understand --experimental-old-bootloader`.";
 
 async function oldBootloaderMeter(backend: MockBackend): Promise<DeviceListing> {
   const meter = (await backend.listDevices()).find((d) => d.mode === "legacy_bootloader");

@@ -167,12 +167,15 @@ If an update you started without the flag stopped because the meter landed in
 its old bootloader, you can run the command above right away, while the meter
 still shows the green bar.
 
-This path has been tested only in simulation, never on a real meter with
-bootloader 2.1, and the command says so before it sends anything to that bootloader. open-powerz
-never sends a write below 0x4000. Bootloader 2.1 keeping that layout and taking
-a retry after a failed run is expected but not verified on a real meter. To retry, hold Back while
-plugging the meter in and run the same command again. Without the flag the command still refuses the meter and
-sends nothing.
+This path is still experimental. It was tested on one real meter with
+bootloader 2.1, started from the bootloader (firmware 2.0.7, 2 December 2026).
+A start from the application and a retry after a failed run are not yet
+verified on a real meter. The command says so before it sends anything to that
+bootloader. open-powerz never sends a write below 0x4000; that bootloader 2.1
+keeps that layout is expected but not verified, and a retry after a failed run
+is expected but not verified. To retry, hold Back while plugging the meter in
+and run the same command again. Without the flag the command still refuses the
+meter and sends nothing.
 
 **Help add support:** open an issue on
 [GitHub](https://github.com/nesquikm/open-powerz/issues) and attach a report
