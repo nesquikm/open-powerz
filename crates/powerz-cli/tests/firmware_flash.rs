@@ -475,8 +475,13 @@ fn trace_logs_every_frame_of_the_flash_raw_writes_included() {
     assert!(types.contains(&"09"), "JUMP_DFU traced: {err}");
     assert!(types.contains(&"42"), "the raw descriptor traced: {err}");
     assert!(types.contains(&"08"), "JUMP_APROM traced: {err}");
+    // FR 0F94CE: long frames are shortened, so a payload write shows as its
+    // `[4080]` length, the first bytes and the omission note.
     assert!(
-        sent.iter().filter(|l| l.len() > 3 * 4000).count() >= 3,
+        sent.iter()
+            .filter(|l| l.starts_with("> [4080] ") && l.ends_with(" … (+4016 bytes)"))
+            .count()
+            >= 3,
         "the payload writes traced"
     );
     assert!(err.lines().any(|l| l.starts_with('<')), "replies traced");

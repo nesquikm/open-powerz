@@ -170,8 +170,13 @@ fn djynrp_cli_flash_with_the_flag_traces_the_whole_bootloader_sequence() {
         connect < head && head < desc && desc < aprom,
         "CONNECT, HEAD, descriptor, JUMP_APROM: {types:?}"
     );
-    let payload = r.sent().iter().filter(|l| l.len() > 3 * 4000).count();
-    // 3 full 4080-byte blocks; the 100-byte tail traces short.
+    let payload = r
+        .sent()
+        .iter()
+        .filter(|l| l.starts_with("> [4080] ") && l.ends_with(" … (+4016 bytes)"))
+        .count();
+    // 3 full 4080-byte blocks, shortened by the trace (FR 0F94CE); the
+    // 100-byte tail traces whole.
     assert!(payload >= 3, "every full payload write traced: {payload}");
     let after = &types[aprom + 1..];
     assert!(
