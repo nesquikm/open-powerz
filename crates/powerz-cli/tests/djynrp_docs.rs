@@ -1,6 +1,6 @@
 //! FR DJYNRP, AC .7: the firmware how-to's old-bootloader section and the
 //! CLI reference describe `--experimental-old-bootloader`, that the path is
-//! tested only in simulation, and how to retry a failed run (hold Back while
+//! tested on one real meter with bootloader 2.1 (FR 0F94CD wording), and how to retry a failed run (hold Back while
 //! plugging the meter in).
 
 use std::path::PathBuf;
@@ -14,10 +14,17 @@ fn doc(rel: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
-/// Markdown emphasis and code marks dropped, lowercase.
+/// Markdown emphasis and code marks dropped, white space folded, lowercase.
 fn plain(s: &str) -> String {
-    s.replace(['*', '`'], "").to_lowercase()
+    s.replace(['*', '`'], "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
+
+/// What replaced "tested only in simulation" (FR 0F94CD).
+const TESTED: &str = "tested on one real meter with bootloader 2.1";
 
 /// The `## Old bootloader` section of the firmware how-to.
 fn old_bootloader_section() -> String {
@@ -57,9 +64,9 @@ fn djynrp_the_how_to_names_the_flag() {
 }
 
 #[test]
-fn djynrp_the_how_to_says_the_path_is_tested_only_in_simulation() {
+fn djynrp_the_how_to_says_the_path_is_tested_on_one_real_meter_with_bootloader_2_1() {
     let s = plain(&old_bootloader_section());
-    assert!(s.contains("simulat"), "no simulation-only note:\n{s}");
+    assert!(s.contains(TESTED), "no tested-on-one-real-meter note:\n{s}");
 }
 
 #[test]
@@ -82,9 +89,9 @@ fn djynrp_the_cli_reference_flash_row_names_the_flag() {
 }
 
 #[test]
-fn djynrp_the_cli_reference_says_the_path_is_tested_only_in_simulation() {
+fn djynrp_the_cli_reference_says_the_path_is_tested_on_one_real_meter_with_bootloader_2_1() {
     let t = plain(&cli_flash_text());
-    assert!(t.contains("simulat"), "no simulation-only note:\n{t}");
+    assert!(t.contains(TESTED), "no tested-on-one-real-meter note:\n{t}");
 }
 
 #[test]

@@ -183,7 +183,7 @@ fn rxgec1_no_current_text_gives_the_command_without_its_arguments() {
 }
 
 fn assert_hedged(what: &str, text: &str) {
-    assert_quotes(what, text, "tested only in simulation");
+    assert_quotes(what, text, "tested on one real meter with bootloader 2.1");
     assert_quotes(what, text, "never sends a write below 0x4000");
     assert_quotes(
         what,

@@ -108,7 +108,10 @@ impl Run {
         self.lines()
             .iter()
             .enumerate()
-            .filter(|(_, l)| l.contains(WARNING_MARK) || l.contains("tested only in simulation"))
+            .filter(|(_, l)| {
+                l.contains(WARNING_MARK)
+                    || l.contains("tested on one real meter with bootloader 2.1")
+            })
             .map(|(i, _)| i)
             .collect()
     }
