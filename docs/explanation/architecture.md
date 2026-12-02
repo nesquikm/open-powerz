@@ -287,7 +287,8 @@ manual run that names an existing tag, runs six jobs:
   release's id for every later call, attaches every file and only then
   publishes it;
 - **pages** deploys the tagged web edition to GitHub Pages through
-  `pages-deploy.yml`.
+  `pages-deploy.yml`, in two jobs: one builds and uploads the site, the next
+  deploys it.
 
 Only the publish job can write to the repository, and only the pages job
 can write to GitHub Pages. A pull request that changes the release setup
