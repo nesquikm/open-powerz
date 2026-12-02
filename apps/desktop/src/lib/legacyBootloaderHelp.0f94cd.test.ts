@@ -9,6 +9,7 @@ import { MockBackend } from "./mockBackend";
 
 const TESTED = "tested on one real meter with bootloader 2.1";
 const STALE = "tested only in simulation";
+const CAVEAT = "a retry after a failed run and a start from the application are not yet verified";
 
 async function connectRefusal(): Promise<string> {
   const backend = new MockBackend("legacy-bootloader");
@@ -41,11 +42,15 @@ describe("old-bootloader texts after the field run (0F94CD)", () => {
 
   it("the mock connect refusal says tested on one real meter with bootloader 2.1 (AC .3)", async () => {
     expect(await connectRefusal()).toContain(
-      `An experimental update, ${TESTED}, is available from the CLI`,
+      `An experimental update, ${TESTED} (${CAVEAT}), is available from the CLI`,
     );
   });
 
   it("the mock connect refusal no longer says tested only in simulation (AC .3)", async () => {
     expect(await connectRefusal()).not.toContain(STALE);
+  });
+
+  it("the UI copy of the refusal names both open questions (PR #24 review)", () => {
+    expect(LEGACY_BOOTLOADER_HELP).toContain(CAVEAT);
   });
 });

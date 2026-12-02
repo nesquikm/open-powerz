@@ -681,7 +681,7 @@ const BOOTLOADER_METER: DeviceListing = {
 
 /** The backend's refusal of a meter on the old bootloader (FR JT38C8, AC .5). */
 const LEGACY_BOOTLOADER_REFUSAL =
-  "This meter is on an old (2.1-style) bootloader, which the desktop app cannot connect to or update. Unplug the meter and plug it back in (no buttons) to return to the application firmware. An experimental update, tested on one real meter with bootloader 2.1, is available from the CLI: `powerz firmware flash FILE --i-understand --experimental-old-bootloader`.";
+  "This meter is on an old (2.1-style) bootloader, which the desktop app cannot connect to or update. Unplug the meter and plug it back in (no buttons) to return to the application firmware. An experimental update, tested on one real meter with bootloader 2.1 (a retry after a failed run and a start from the application are not yet verified), is available from the CLI: `powerz firmware flash FILE --i-understand --experimental-old-bootloader`.";
 
 /** `legacy-bootloader`: one real meter on the old (2.1) bootloader, listed before the demo
  * entries and never connected (FR JT38C8, AC .5). */

@@ -204,3 +204,16 @@ fn f0f94cd_flag_help_still_says_experimental() {
     let h = flag_help();
     assert!(h.contains("experimental"), "{h}");
 }
+
+// ------------------------------------------------- PR #24 review (FR 0F94CD)
+
+#[test]
+fn f0f94cd_review_flag_help_names_both_open_questions() {
+    let h = flag_help();
+    assert!(
+        h.contains(
+            "a retry after a failed run and a start from the application are not yet verified"
+        ),
+        "{h}"
+    );
+}

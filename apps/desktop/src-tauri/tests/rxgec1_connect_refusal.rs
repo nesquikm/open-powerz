@@ -11,7 +11,7 @@ use open_powerz_desktop_lib::devices::{DeviceListing, DeviceManager, Opener, lis
 use open_powerz_desktop_lib::worker::BackendEvent;
 use powerz_protocol::transport::{self, discovery::DeviceEntry, discovery::Model};
 
-const REFUSAL: &str = "This meter is on an old (2.1-style) bootloader, which the desktop app cannot connect to or update. Unplug the meter and plug it back in (no buttons) to return to the application firmware. An experimental update, tested on one real meter with bootloader 2.1, is available from the CLI: `powerz firmware flash FILE --i-understand --experimental-old-bootloader`.";
+const REFUSAL: &str = "This meter is on an old (2.1-style) bootloader, which the desktop app cannot connect to or update. Unplug the meter and plug it back in (no buttons) to return to the application firmware. An experimental update, tested on one real meter with bootloader 2.1 (a retry after a failed run and a start from the application are not yet verified), is available from the CLI: `powerz firmware flash FILE --i-understand --experimental-old-bootloader`.";
 
 fn legacy_meter() -> DeviceEntry {
     DeviceEntry {

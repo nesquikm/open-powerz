@@ -556,3 +556,41 @@ fn f0f94cd_no_doc_says_the_old_bootloader_was_tested_only_in_simulation() {
 fn f0f94cd_the_readme_does_not_say_the_old_bootloader_was_tested_only_in_simulation() {
     assert_no_stale(&[root().join("README.md")]);
 }
+
+// ------------------------------------------------- PR #24 review (FR 0F94CD)
+
+/// Both open questions, in one phrase, wherever a text offers the old path.
+const CAVEAT: &str =
+    "a retry after a failed run and a start from the application are not yet verified";
+
+#[test]
+fn f0f94cd_review_the_refusal_names_both_open_questions() {
+    assert_all(
+        "LEGACY_BOOTLOADER_HELP",
+        &plain(LEGACY_BOOTLOADER_HELP),
+        &[CAVEAT],
+    );
+}
+
+#[test]
+fn f0f94cd_review_the_switched_refusal_names_both_open_questions() {
+    assert_all(
+        "SWITCHED_TO_LEGACY_BOOTLOADER_HELP",
+        &plain(SWITCHED_TO_LEGACY_BOOTLOADER_HELP),
+        &[CAVEAT],
+    );
+}
+
+#[test]
+fn f0f94cd_review_protocol_md_says_the_first_connect_id_does_not_fit_the_counter() {
+    let text = plain(&read(&root().join("docs/protocol.md")));
+    assert_all(
+        "docs/protocol.md",
+        &text,
+        &[
+            "The first CONNECT of that run got id 1, before HEAD got id 0.",
+            "That does not fit the counter",
+            "whether the id echoes something or comes from the counter is unknown",
+        ],
+    );
+}

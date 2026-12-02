@@ -19,8 +19,8 @@ const TRACE_HEAD: usize = 64;
 /// frame received as `< [<len>] <hex>` and each frame the guard refused
 /// before sending as `x [<len>] <hex>` (one line per frame) to `sink`. The
 /// byte length comes right after the marker, so it survives cutting a line
-/// after its first bytes. A frame over [`TRACE_WHOLE_MAX`] (512) bytes is
-/// shortened to its first [`TRACE_HEAD`] bytes plus ` … (+M bytes)`.
+/// after its first bytes. A frame over 512 bytes (`TRACE_WHOLE_MAX`) is
+/// shortened to its first 64 bytes (`TRACE_HEAD`) plus ` … (+M bytes)`.
 #[derive(Debug)]
 pub struct TraceTransport<T, W> {
     inner: T,

@@ -107,7 +107,9 @@ The reply ids of that run fit a counter that steps on every message the
 bootloader receives: HEAD got id 0, the erase ACCEPT id 1, the SYNC after
 the last of the 112 payload blocks id 0x71, and FINISHED id 0x72. This
 reading is [inferred] from one trace, which does not show the payload
-blocks themselves. Whether the ACCEPT means the erase is done, or the meter
+blocks themselves. The first CONNECT of that run got id 1, before HEAD got
+id 0. That does not fit the counter; whether the id echoes something or
+comes from the counter is unknown. Whether the ACCEPT means the erase is done, or the meter
 buffers writes while it erases, is [inferred] as well.
 
 Bootloader 2.1 answered the first CONNECT late in one field trace: its

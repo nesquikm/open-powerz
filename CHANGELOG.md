@@ -7,11 +7,11 @@ All notable changes to open-powerz are documented here. The format follows
 ## [0.14.2] — 2026-12-02 — "Field Proof"
 
 ### Fixed
-- The texts about the old 2.1 bootloader no longer say its flash was tested only in simulation: it was tested on one real meter with bootloader 2.1, started from the bootloader (firmware 2.0.7). The CLI warning, the flash refusals, the flag help, the desktop Connect refusal, the firmware how-to and the references say so, and say that a start from the application and a retry after a failed run are still not verified. The path stays experimental behind `--experimental-old-bootloader`, and `docs/protocol.md` records what the field run showed (0F94CD)
+- The texts about the old 2.1 bootloader no longer say its flash was tested only in simulation: it was tested on one real meter with bootloader 2.1, started from the bootloader (firmware 2.0.7). The CLI warning, the flash refusals, the flag help, the desktop Connect refusal, the firmware how-to and the references say so, and say that a retry after a failed run and a start from the application are not yet verified. The path stays experimental behind `--experimental-old-bootloader`, and `docs/protocol.md` records what the field run showed (0F94CD)
 - `--trace` no longer prints long frames in full: a frame over 512 bytes keeps its marker and full `[len]`, shows its first 64 bytes, then ends with `… (+M bytes)`, so a firmware flash trace drops from about 1.3 MB to about 25 KB; shorter frames are still printed whole (0F94CE)
 - The release's GitHub Pages deploy finds the site it uploaded: the shared Pages workflow now builds and uploads in one job and deploys in a second, and each run attempt names its artifact, so a rerun no longer finds two of the same name (0F94CF)
 
-Total test count at release: 8331 tests, 0 failures, 0 errors.
+Total test count at release: 8336 tests, 0 failures, 0 errors.
 
 ## [0.14.1] — 2026-11-24 — "Straight Talk"
 
