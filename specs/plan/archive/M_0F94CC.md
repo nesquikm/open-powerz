@@ -7,6 +7,7 @@ kickoff_branch: fix/v0142-fieldproof
 frozen_at: null
 migration: none
 codename: Field Proof
+shipped_in: v0.14.2
 ---
 
 # Implementation Plan
