@@ -1,0 +1,49 @@
+name: Rerun unacquired jobs
+
+# FR G8NX8B: when a CI or Release run ends failed or cancelled only because GitHub never
+# gave some of its jobs a runner ("The job was not acquired by Runner ..."), rerun its
+# failed jobs, at most twice per run. A run with any real failure is left alone.
+# workflow_run only fires from this file on the default branch, and the job checks out
+# only the default branch: the triggering run's code is never run here.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: rerun-unacquired-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: rerun
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: >-
+      (github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'cancelled') &&
+      github.event.workflow_run.run_attempt < 3
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+
+      - name: Rerun jobs that never got a runner
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun apps/desktop/scripts/ci/rerun-unacquired.ts
