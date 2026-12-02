@@ -26,7 +26,7 @@ codename: Lane Discipline
 
 | FR | Title | Tracker |
 |---|---|---|
-| [RHBR2B](../frs/RHBR2B.md) | macOS CI jobs wait for a runner until GitHub gives up on them (bug) | n/a |
+| [RHBR2B](../frs/archive/RHBR2B.md) | macOS CI jobs wait for a runner until GitHub gives up on them (bug) | n/a |
 
 **Tasks:**
 1. Workflow test for the capped macOS lane, then the `e2e-ui-macos` job, then the testing spec — RHBR2B

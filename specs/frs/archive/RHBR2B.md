@@ -1,8 +1,8 @@
 ---
 title: macOS CI jobs wait for a runner until GitHub gives up on them
 milestone: M_RHBR2A
-status: active
-archived_at: null
+status: archived
+archived_at: 2026-12-02T11:49:43Z
 id: fr_01M8V8AH87W5R5WYZ1J1RHBR2B
 created_at: 2026-12-02T11:30:33.351Z
 changelog_category: Fixed
