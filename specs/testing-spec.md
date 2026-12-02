@@ -103,6 +103,24 @@ Planned: a `tests` directory inside the protocol crate holding integration tests
   job reports no check of its own: its entries keep their `e2e-ui (macos-latest, N/4)` and
   `e2e-ui-perf (macos-latest)` names, so the list does not change (FR RHBR2B).
   That is a repo setting, not something the workflow file can enforce.
+- **CI reruns and retries:** every JS install goes through `.github/scripts/js-install.sh`:
+  three tries, with the cache cleared and a 10 s, then 20 s wait between them; a frozen-lockfile
+  mismatch fails at once (FR G8NX8A). Bun gives up on a download idle for 30 s
+  (`BUN_CONFIG_HTTP_IDLE_TIMEOUT`), a try still running after 180 s (`JS_INSTALL_TRY_LIMIT`) is
+  killed and retried, and the step limit is 12 minutes so all three tries fit (FR 04Y21Q). The `rerun-unacquired` workflow runs on `workflow_run`
+  when a CI or Release run completes failed or cancelled below attempt 3. It reruns the failed
+  jobs only when every failed, cancelled or timed-out job never got a runner: no runner, no
+  steps, and GitHub's "The job was not acquired by Runner" failure annotation. A job a person
+  cancelled while it was queued has no such annotation and is not rerun. A rerun of a
+  `max-parallel` matrix keeps its cap (seen on run 46875286196, attempt 3) (FR G8NX8B).
+  Pull requests from forks: the workflow runs with the base repository's token, but from
+  main's copy of the file; it checks out only main, never the pull request's code, installs
+  nothing, and reads only data GitHub writes (runner, steps, annotations). A job cannot forge a
+  "not acquired" annotation, because a job that ran has a runner. Rerunning a fork's run
+  reruns it with the fork's own read-only token (FR G8NX8B).
+  Only seen after merge: `workflow_run` fires only from the file on main, so the first live
+  rerun shows once it is on main; whether a rerun started by the workflow's token fires
+  `workflow_run` again (for a second rerun) is also only seen then (FR G8NX8B).
 - **Desktop HIL:** with `POWERZ_HIL=1`, a backend test drives the app's session worker against
   a real meter (connect, sane values, 50 and 1000 SPS with zero gaps, record, export, CSV byte
   parity with `powerz stream`); never in CI. Unplug/replug on hardware is a manual checklist

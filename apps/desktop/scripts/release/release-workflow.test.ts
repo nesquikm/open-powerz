@@ -602,7 +602,8 @@ describe("MSRV job covers the desktop crate (FR AXHK2H)", () => {
     // tauri::generate_context! needs apps/desktop/dist, so the order matters.
     const t = jobText(msrvJob() ?? { lines: [] });
     const setupBun = t.search(/uses:\s*oven-sh\/setup-bun@[0-9a-f]{40}\s+#/);
-    const install = t.indexOf("bun install --frozen-lockfile");
+    // FR G8NX8A: the install runs through the retrying script.
+    const install = t.indexOf(".github/scripts/js-install.sh");
     const web = t.indexOf("bun run build:web");
     const check = t.indexOf("cargo check -p open-powerz-desktop");
     expect(setupBun, "the job does not set up a pinned bun").toBeGreaterThanOrEqual(0);
