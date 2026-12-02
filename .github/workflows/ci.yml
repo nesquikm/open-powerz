@@ -43,8 +43,10 @@ jobs:
         with:
           bun-version: 1.3.14
 
+      # FR G8NX8A: the install is retried past a download hiccup and has its own time limit.
       - name: JS install
-        run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        run: .github/scripts/js-install.sh
 
       # FR TGE83B (AC .9), FR QFTCWX (AC .5): the PD decoder, the featureless protocol
       # library and the simulator do no native I/O and build for the web edition.
@@ -146,7 +148,8 @@ jobs:
           bun-version: 1.3.14
 
       - name: JS install
-        run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        run: .github/scripts/js-install.sh
 
       # tauri::generate_context! needs apps/desktop/dist.
       - name: Web UI build
@@ -194,7 +197,8 @@ jobs:
           bun-version: 1.3.14
 
       - name: JS install
-        run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        run: .github/scripts/js-install.sh
 
       - name: Install tauri-driver
         run: cargo install tauri-driver --version "$TAURI_DRIVER_VERSION" --locked
@@ -299,7 +303,8 @@ jobs:
           bun-version: 1.3.14
 
       - name: JS install
-        run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        run: .github/scripts/js-install.sh
 
       - name: Playwright system packages
         id: packages
@@ -362,7 +367,8 @@ jobs:
           bun-version: 1.3.14
 
       - name: JS install
-        run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        run: .github/scripts/js-install.sh
 
       # FR 9QTPNR: the browsers are cached per OS and exact Playwright version (bun.lock).
       # The download gets its own time limit and one retry, so a stalled download fails
@@ -472,7 +478,8 @@ jobs:
           bun-version: 1.3.14
 
       - name: JS install
-        run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        run: .github/scripts/js-install.sh
 
       # FR 9QTPNR: the browsers are cached per OS and exact Playwright version (bun.lock).
       # The download gets its own time limit and one retry, so a stalled download fails
@@ -607,7 +614,8 @@ jobs:
           bun-version: 1.3.14
 
       - name: JS install
-        run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        run: .github/scripts/js-install.sh
 
       # FR 9QTPNR: the browsers are cached per OS and exact Playwright version (bun.lock).
       # The download gets its own time limit and one retry, so a stalled download fails
