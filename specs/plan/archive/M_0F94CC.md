@@ -1,8 +1,8 @@
 ---
 milestone: M_0F94CC
 id: fr_01M8TR83W13ZAXFETV0G0F94CC
-status: active
-archived_at: null
+status: archived
+archived_at: 2026-12-02T07:35:47Z
 kickoff_branch: fix/v0142-fieldproof
 frozen_at: null
 migration: none
@@ -28,9 +28,9 @@ codename: Field Proof
 
 | FR | Title | Tracker |
 |---|---|---|
-| [0F94CD](../frs/0F94CD.md) | Texts about the old bootloader still say its flash was tested only in simulation (bug) | n/a |
-| [0F94CE](../frs/0F94CE.md) | --trace prints long frames in full, so a flash trace runs to megabytes (bug) | n/a |
-| [0F94CF](../frs/0F94CF.md) | The release's Pages deploy cannot find the artifact it just uploaded (bug) | n/a |
+| [0F94CD](../../frs/archive/0F94CD.md) | Texts about the old bootloader still say its flash was tested only in simulation (bug) | n/a |
+| [0F94CE](../../frs/archive/0F94CE.md) | --trace prints long frames in full, so a flash trace runs to megabytes (bug) | n/a |
+| [0F94CF](../../frs/archive/0F94CF.md) | The release's Pages deploy cannot find the artifact it just uploaded (bug) | n/a |
 
 Build order: the table's order.
 
