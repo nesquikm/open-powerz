@@ -1,8 +1,8 @@
 ---
 title: A CI job that never gets a runner turns the run red until someone reruns it
 milestone: M_G8NX89
-status: active
-archived_at: null
+status: archived
+archived_at: 2026-12-02T13:35:30Z
 id: fr_01M8VE06BP7VYKTB5TRCG8NX8B
 created_at: 2026-12-02T13:09:45.974Z
 changelog_category: Fixed
