@@ -13,12 +13,12 @@ kind: bug
 
 ## Summary
 
-A push started six macOS jobs at once, and a release run adds two.
-GitHub's free plan runs five at a time, and its macOS runners are scarce.
-Some jobs waited up to 24 minutes and were then cancelled, turning the run red.
-The macOS UI suites now share one job that uses at most two runners.
-With the gate, CI uses at most three, so a release run still fits within five.
-Every macOS check still runs under its old name.
+A push started six macOS jobs at once; a release run adds two.
+GitHub's free plan runs five, and its macOS runners are scarce.
+Some jobs waited up to 24 minutes, were cancelled, and turned the run red.
+The macOS UI suites now share one job using at most two runners.
+With the gate that makes three, so a release run still fits.
+Every macOS check keeps its old name.
 
 ## Requirement
 
@@ -34,7 +34,7 @@ PR 24's CI run 46840975318 lost `e2e-ui (macos-latest, 2/4)` on attempt 3 and `e
 ## Acceptance Criteria
 
 - AC-RHBR2B.1: The macOS UI suites (the four shards and the frame-rate and memory run) are one CI job whose matrix has five entries and `max-parallel: 2`; the `e2e-ui` and `e2e-ui-perf` jobs run only on ubuntu-24.04 and windows-latest, unchanged otherwise.
-- AC-RHBR2B.2: The CI workflow has no other macOS job than the gate's macOS leg and that job, so a push runs at most three macOS jobs at once in CI, and at most five with the release workflow's two.
+- AC-RHBR2B.2: Regression: the CI workflow has no other macOS job than the gate's macOS leg and that job, so a push runs at most three macOS jobs at once in CI, and at most five with the release workflow's two.
 - AC-RHBR2B.3: Each macOS entry keeps its check name (`e2e-ui (macos-latest, <n>/4)` and `e2e-ui-perf (macos-latest)`), its commands (both Playwright projects, `--grep-invert @perf` with its shard, or the frame-rate run and then the WebKit memory test with one worker), its 30 minute limit, its browser cache and bounded download, and its report upload on failure or cancellation under the same artifact name.
 - AC-RHBR2B.4: The macOS UI job does not wait for the Linux-only package prep job.
 - AC-RHBR2B.5: A workflow test checks AC-RHBR2B.1 to AC-RHBR2B.4, and the testing spec says why the macOS lane is capped, citing GitHub's documented limit; every action stays pinned to a full commit SHA and actionlint passes on ci.yml.
