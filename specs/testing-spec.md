@@ -69,14 +69,24 @@ Planned: a `tests` directory inside the protocol crate holding integration tests
   browsers (`bunx playwright install [--with-deps] chromium webkit`, never `channel: chrome`), as
   four shards per OS; the HTML report and traces are uploaded as an artifact when a job fails or
   is cancelled (FR 9QTPNR).
+  On macOS the four shards and the frame-rate/memory run are one `e2e-ui-macos` job of five
+  matrix entries with `max-parallel: 2`; each entry keeps its old check name
+  (`e2e-ui (macos-latest, N/4)`, `e2e-ui-perf (macos-latest)`), commands, limit and report, and
+  `e2e-ui` / `e2e-ui-perf` run on Linux and Windows only. GitHub's free plan runs at most five
+  macOS jobs at once across the account (https://docs.github.com/en/actions/reference/limits),
+  and its macOS arm64 runners are scarce, so jobs queued past that were cancelled as "not
+  acquired". The gate's macOS leg plus two UI lanes is three, which leaves room for the release
+  workflow's two macOS jobs (FR RHBR2B). The cap holds per run, not per account: two CI runs at
+  once (two PRs, or a PR beside a push to main) can still ask for six.
   Each OS's projects stand in for the engine the app ships there: on macOS the webkit project
   stands in for WKWebView and on Linux for WebKitGTK, so both run both projects; on Windows the
   app renders with WebView2, which is Chromium, so Windows runs the chromium project only.
   Playwright's Windows WebKit (the WinCairo port) is an engine no user of the app gets, and its
   font metrics and layout differ from the shipped engines (FR 9QTPNR).
-  The frame-rate tests (tagged `@perf`) run outside the shards, in the `e2e-ui-perf` job, once per
-  OS with one worker. Each compares the median of streaming windows against the median of the
-  same page's idle windows (the mock's stream held), interleaved in time; where the idle median
+  The frame-rate tests (tagged `@perf`) run outside the shards, in the `e2e-ui-perf` job (on
+  macOS its `e2e-ui-macos` entry), once per OS with one worker. Each compares the median of
+  streaming windows against the median of the same page's idle windows (the mock's stream
+  held), interleaved in time; where the idle median
   cannot reach the 50 fps bound only that half is skipped, with an annotation (FR 9QTPNQ).
   On WebKit on CI runners (no GPU, so CPU rendering, on Linux and macOS) the 1000 SPS Meter test
   and the hidden-tab tests' frame-rate half record their result rather than failing: the build
@@ -87,10 +97,12 @@ Planned: a `tests` directory inside the protocol crate holding integration tests
   Before each release, run the `@perf` specs on a developer Mac in both browsers
   (`bun run e2e:ui --grep @perf --workers=1`): that is the only place macOS frame rates are
   asserted.
-- **Required checks:** `e2e-app` and `e2e-ui` are separate from the `gate` job and have no
-  `continue-on-error`, so a failure turns the pull request red. Branch protection on `main`
-  must list every `gate (*)`, `e2e-app (*)` and `e2e-ui (*)` check as required; that is a repo
-  setting, not something the workflow file can enforce.
+- **Required checks:** the `e2e-app` and UI jobs are separate from the `gate` job and have no
+  `continue-on-error`, so a failure turns the pull request red. Branch protection on `main` must
+  list every `gate (*)`, `e2e-app (*)` and `e2e-ui (*)` check as required. The `e2e-ui-macos`
+  job reports no check of its own: its entries keep their `e2e-ui (macos-latest, N/4)` and
+  `e2e-ui-perf (macos-latest)` names, so the list does not change (FR RHBR2B).
+  That is a repo setting, not something the workflow file can enforce.
 - **Desktop HIL:** with `POWERZ_HIL=1`, a backend test drives the app's session worker against
   a real meter (connect, sane values, 50 and 1000 SPS with zero gaps, record, export, CSV byte
   parity with `powerz stream`); never in CI. Unplug/replug on hardware is a manual checklist
@@ -105,8 +117,9 @@ Planned: a `tests` directory inside the protocol crate holding integration tests
   visible; the web content process RSS is noted after 2 minutes of warm-up and at the end, and
   must grow by less than 50 MB (FR 4NSVC9). A 10-minute 1000 SPS demo run uses the same
   measure. Both figures go in the PR's manual hardware checks.
-  In CI, the `e2e-ui-perf` job runs the WebKit memory bound (`memory.spec.ts`, `MEMORY_TEST=1`) as a
-  step of its own with one worker, on Linux and macOS.
+  In CI, the `e2e-ui-perf (*)` checks run the WebKit memory bound (`memory.spec.ts`, `MEMORY_TEST=1`)
+  as a step of their own with one worker, on Linux (the `e2e-ui-perf` job) and macOS (its
+  `e2e-ui-macos` entry) (FR RHBR2B).
 - **Web edition (wasm + browser):** `crates/powerz-wasm/tests/` checks the wasm builders and
   decoders against the native session's frames and decodes (parity, byte vectors) and the demo
   meter; `crates/powerz-protocol/tests/wasm_split.rs` and `crates/powerz-sim/tests/wasm_build.rs`
