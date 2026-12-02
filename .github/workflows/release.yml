@@ -148,9 +148,9 @@ jobs:
         with:
           bun-version: 1.3.14
 
-      # FR G8NX8A: the install is retried past a download hiccup and has its own time limit.
+      # FR G8NX8A, FR 04Y21Q: the install is retried past a download hiccup; 12 minutes fit 3 tries.
       - name: JS install
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: .github/scripts/js-install.sh
 
       - name: Tauri CLI version (bun.lock)

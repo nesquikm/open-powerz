@@ -8,7 +8,8 @@
  * AC-G8NX8A.2: the script never drops `--frozen-lockfile`; a frozen-lockfile mismatch
  * fails at once, and the last failed try ends in an error annotation naming the tries.
  * AC-G8NX8A.3: every workflow that installs the JS packages runs the script in a step
- * named `JS install` with `timeout-minutes: 10`; no workflow runs `bun install` itself.
+ * named `JS install` with a step time limit (12 minutes since FR 04Y21Q); no workflow runs
+ * `bun install` itself.
  * AC-G8NX8A.4: the script runs against a stand-in `bun`; the workflows keep every action
  * pinned to a full commit SHA and pass actionlint.
  *
@@ -17,10 +18,24 @@
  * it unset and puts a stand-in `sleep` first on PATH that logs its argument instead of
  * waiting, so the 10 s and 20 s waits are checked without the 30 s.
  *
+ * FR 04Y21Q: a stalled try used up the whole step and the retry never ran.
+ *
+ * AC-04Y21Q.1: every `bun install` try gets BUN_CONFIG_HTTP_IDLE_TIMEOUT (default 30,
+ * overridable from the environment).
+ * AC-04Y21Q.2: a try still running after JS_INSTALL_TRY_LIMIT seconds (default 180) is
+ * killed (TERM, then KILL; taskkill on Windows), a warning names the try and the limit,
+ * and the next try runs after the usual cache clear and wait.
+ * AC-04Y21Q.3: a try inside the limit is never killed; no watchdog outlives the script.
+ * AC-04Y21Q.4: every JS install step has timeout-minutes: 12, and the script's defaults
+ * (3 tries at the per-try limit plus the 10 s and 20 s waits) leave a minute to spare.
+ *
+ * The hang tests run the script in its own process group (spawn, detached) so a leftover
+ * process is visible with `pgrep -g` and the whole group is killed when a run overruns.
+ *
  * Line-based workflow checks (no YAML library), in the style of ciShards.test.ts.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -42,15 +57,30 @@ const WORKFLOWS = join(REPO_ROOT, ".github/workflows");
 const INTEGRITY_ERROR = "error: Integrity check failed for tarball: undici-types";
 const FROZEN_ERROR = "error: lockfile had changes, but lockfile is frozen";
 
-/** A stand-in `bun`: logs each call's argv, fails the first FAKE_BUN_FAILS installs, or
- * reports the frozen-lockfile mismatch when FAKE_BUN_FROZEN=1. */
+/** A stand-in `bun`: logs each call's argv (and, per install, BUN_CONFIG_HTTP_IDLE_TIMEOUT
+ * or "unset"), fails the first FAKE_BUN_FAILS installs, or reports the frozen-lockfile
+ * mismatch when FAKE_BUN_FROZEN=1. The first FAKE_BUN_HANGS installs hang (they become a
+ * long /bin/sleep); with FAKE_BUN_STUBBORN=1 a hung install also ignores SIGTERM. An
+ * install that takes FAKE_BUN_SECONDS seconds before succeeding is a slow, healthy try. */
 const FAKE_BUN = `#!/usr/bin/env bash
 dir="$(cd "$(dirname "$0")" && pwd)"
 echo "$*" >> "$dir/calls.log"
 if [ "$1" = "install" ]; then
+  echo "\${BUN_CONFIG_HTTP_IDLE_TIMEOUT-unset}" >> "$dir/idle.log"
   n=$(cat "$dir/count" 2>/dev/null || echo 0)
   n=$((n + 1))
   echo "$n" > "$dir/count"
+  if [ "$n" -le "\${FAKE_BUN_HANGS:-0}" ]; then
+    echo "hung install $n" >> "$dir/hangs.log"
+    if [ "\${FAKE_BUN_STUBBORN:-0}" = "1" ]; then
+      trap '' TERM
+      while :; do /bin/sleep 1; done
+    fi
+    exec /bin/sleep 600
+  fi
+  if [ -n "\${FAKE_BUN_SECONDS:-}" ]; then
+    /bin/sleep "\${FAKE_BUN_SECONDS}"
+  fi
   if [ "\${FAKE_BUN_FROZEN:-0}" = "1" ]; then
     echo "${FROZEN_ERROR}" >&2
     exit 1
@@ -190,6 +220,162 @@ describe.skipIf(process.platform === "win32")("js-install.sh against a stand-in 
     expect(cacheClears(r.calls)).toHaveLength(0);
     expect(r.out).toContain("lockfile is frozen");
   });
+
+  // -------------------------------------------------------------------------------------
+  // FR 04Y21Q: idle timeout and the per-try limit
+
+  it("AC-04Y21Q.1: exports BUN_CONFIG_HTTP_IDLE_TIMEOUT=30 to every try by default", () => {
+    const r = run({ FAKE_BUN_FAILS: "2", BUN_CONFIG_HTTP_IDLE_TIMEOUT: undefined });
+    expect(r.status).toBe(0);
+    expect(readLog("idle.log")).toEqual(["30", "30", "30"]);
+  });
+
+  it("AC-04Y21Q.1: an idle timeout from the environment overrides the default on every try", () => {
+    const r = run({ FAKE_BUN_FAILS: "2", BUN_CONFIG_HTTP_IDLE_TIMEOUT: "45" });
+    expect(r.status).toBe(0);
+    expect(readLog("idle.log")).toEqual(["45", "45", "45"]);
+  });
+
+  type GroupRun = Run & { leftovers: string[]; elapsedMs: number };
+
+  /** Runs the script in its own process group; after it exits, lists whatever is still
+   * alive in that group (polled for up to `graceMs`). A run past `timeoutMs` gets the whole
+   * group killed and comes back with status null. */
+  async function runInGroup(
+    env: Record<string, string | undefined>,
+    timeoutMs: number,
+    graceMs = 1500,
+  ): Promise<GroupRun> {
+    const merged: Record<string, string | undefined> = {
+      ...process.env,
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+      JS_INSTALL_DELAY: "0",
+      ...env,
+    };
+    for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
+    const started = Date.now();
+    const child = spawn("bash", [SCRIPT], {
+      cwd: work,
+      env: merged as NodeJS.ProcessEnv,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const pgid = child.pid ?? -1;
+    let out = "";
+    child.stdout.on("data", (d: Buffer) => (out += d.toString()));
+    child.stderr.on("data", (d: Buffer) => (out += d.toString()));
+    const killGroup = () => {
+      try {
+        process.kill(-pgid, "SIGKILL");
+      } catch {
+        // the group is already gone
+      }
+    };
+    const status = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => {
+        killGroup();
+        resolve(null);
+      }, timeoutMs);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+    const elapsedMs = Date.now() - started;
+    const alive = (): string[] => {
+      const p = spawnSync("pgrep", ["-g", String(pgid)], { encoding: "utf8" });
+      return (p.stdout ?? "").split("\n").filter((l) => l.trim() !== "");
+    };
+    let leftovers = alive();
+    const until = Date.now() + graceMs;
+    while (leftovers.length > 0 && Date.now() < until) {
+      await new Promise((res) => setTimeout(res, 100));
+      leftovers = alive();
+    }
+    const ps =
+      leftovers.length > 0
+        ? spawnSync("ps", ["-o", "pid=,command=", "-g", String(pgid)], { encoding: "utf8" }).stdout
+        : "";
+    killGroup();
+    return {
+      status,
+      out,
+      calls: readLog("calls.log"),
+      sleeps: readLog("sleeps.log"),
+      leftovers: leftovers.length > 0 ? [ps || leftovers.join(" ")] : [],
+      elapsedMs,
+    };
+  }
+
+  const warnings = (out: string): string[] =>
+    out.split("\n").filter((l) => l.startsWith("::warning::"));
+
+  it("AC-04Y21Q.2: a try that hangs past JS_INSTALL_TRY_LIMIT is killed and try 2 succeeds", async () => {
+    const r = await runInGroup({ FAKE_BUN_HANGS: "1", JS_INSTALL_TRY_LIMIT: "2" }, 15_000);
+    expect(r.status).toBe(0);
+    expect(installs(r.calls)).toHaveLength(2);
+  }, 30_000);
+
+  it("AC-04Y21Q.2: a killed try is followed by the cache clear and the usual 10 s wait", async () => {
+    const r = await runInGroup(
+      { FAKE_BUN_HANGS: "1", JS_INSTALL_TRY_LIMIT: "2", JS_INSTALL_DELAY: undefined },
+      15_000,
+    );
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual([
+      "install --frozen-lockfile",
+      "pm cache rm",
+      "install --frozen-lockfile",
+    ]);
+    expect(r.sleeps.map((s) => s.replace(/s$/, ""))).toEqual(["10"]);
+  }, 30_000);
+
+  it("AC-04Y21Q.2: warns with the try number and the limit when a try is killed", async () => {
+    const r = await runInGroup(
+      { FAKE_BUN_HANGS: "1", JS_INSTALL_TRY_LIMIT: "2", JS_INSTALL_DELAY: undefined },
+      15_000,
+    );
+    const killed = warnings(r.out).filter((w) => /\b2\s*s\b/.test(w));
+    expect(killed, r.out).toHaveLength(1);
+    expect(killed[0]).toMatch(/\btry 1\b/);
+  }, 30_000);
+
+  it("AC-04Y21Q.2: a try that ignores SIGTERM is killed with SIGKILL and try 2 succeeds", async () => {
+    const r = await runInGroup(
+      { FAKE_BUN_HANGS: "1", FAKE_BUN_STUBBORN: "1", JS_INSTALL_TRY_LIMIT: "2" },
+      20_000,
+    );
+    expect(r.status).toBe(0);
+    expect(installs(r.calls)).toHaveLength(2);
+  }, 30_000);
+
+  it("AC-04Y21Q.2: a killed try leaves no process behind once the script exits", async () => {
+    const r = await runInGroup({ FAKE_BUN_HANGS: "1", JS_INSTALL_TRY_LIMIT: "2" }, 15_000);
+    expect(r.status).toBe(0);
+    expect(r.leftovers).toEqual([]);
+  }, 30_000);
+
+  it("AC-04Y21Q.2: the script kills a try with taskkill on Windows", () => {
+    const text = readFileSync(SCRIPT, "utf8")
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("#"))
+      .join("\n");
+    expect(text).toMatch(/\btaskkill\b/);
+  });
+
+  it("AC-04Y21Q.3: a slow try that finishes inside the limit is not killed", async () => {
+    const r = await runInGroup({ FAKE_BUN_SECONDS: "1", JS_INSTALL_TRY_LIMIT: "4" }, 15_000);
+    expect(r.status).toBe(0);
+    expect(installs(r.calls)).toHaveLength(1);
+    expect(warnings(r.out)).toEqual([]);
+  }, 30_000);
+
+  it("AC-04Y21Q.3: no watchdog outlives a script whose try succeeds well inside the limit", async () => {
+    const r = await runInGroup({ JS_INSTALL_TRY_LIMIT: "60" }, 15_000, 500);
+    expect(r.status).toBe(0);
+    expect(r.leftovers).toEqual([]);
+    expect(r.elapsedMs).toBeLessThan(10_000);
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -242,11 +428,28 @@ describe("workflows install the JS packages through js-install.sh", () => {
     expect(bad).toEqual([]);
   });
 
-  it("AC-G8NX8A.3: every JS install step has timeout-minutes: 10", () => {
+  // FR 04Y21Q (AC .4) raised the step limit from 10 to 12 minutes.
+  it("AC-04Y21Q.4: every JS install step has timeout-minutes: 12", () => {
     const bad = JS_INSTALL_STEPS.filter(
-      (s) => !s.body.some((l) => /^\s*timeout-minutes:\s*10\s*$/.test(l)),
+      (s) => !s.body.some((l) => /^\s*timeout-minutes:\s*12\s*$/.test(l)),
     ).map((s) => `${s.file}:${s.line}`);
     expect(bad).toEqual([]);
+  });
+
+  it("AC-04Y21Q.4: 3 tries at the default per-try limit plus the waits leave a minute of 12", () => {
+    const text = readFileSync(SCRIPT, "utf8");
+    const num = (re: RegExp, what: string): number => {
+      const m = re.exec(text);
+      expect(m, `the script sets ${what}`).not.toBeNull();
+      return Number(m?.[1]);
+    };
+    const tries = num(/^\s*TRIES=(\d+)\s*$/m, "TRIES");
+    const limit = num(/\$\{JS_INSTALL_TRY_LIMIT:-(\d+)\}/, "a JS_INSTALL_TRY_LIMIT default");
+    const delay = num(/\$\{JS_INSTALL_DELAY:-(\d+)\}/, "a JS_INSTALL_DELAY default");
+    let waits = 0;
+    for (let k = 0; k < tries - 1; k++) waits += delay * 2 ** k;
+    const worstSeconds = tries * limit + waits;
+    expect(worstSeconds).toBeLessThanOrEqual(12 * 60 - 60);
   });
 
   it("AC-G8NX8A.3: no workflow runs bun install itself", () => {

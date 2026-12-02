@@ -105,7 +105,9 @@ Planned: a `tests` directory inside the protocol crate holding integration tests
   That is a repo setting, not something the workflow file can enforce.
 - **CI reruns and retries:** every JS install goes through `.github/scripts/js-install.sh`:
   three tries, with the cache cleared and a 10 s, then 20 s wait between them; a frozen-lockfile
-  mismatch fails at once (FR G8NX8A). The `rerun-unacquired` workflow runs on `workflow_run`
+  mismatch fails at once (FR G8NX8A). Bun gives up on a download idle for 30 s
+  (`BUN_CONFIG_HTTP_IDLE_TIMEOUT`), a try still running after 180 s (`JS_INSTALL_TRY_LIMIT`) is
+  killed and retried, and the step limit is 12 minutes so all three tries fit (FR 04Y21Q). The `rerun-unacquired` workflow runs on `workflow_run`
   when a CI or Release run completes failed or cancelled below attempt 3. It reruns the failed
   jobs only when every failed, cancelled or timed-out job never got a runner: no runner, no
   steps, and GitHub's "The job was not acquired by Runner" failure annotation. A job a person
